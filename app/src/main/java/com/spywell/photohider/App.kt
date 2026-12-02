@@ -87,10 +87,8 @@ private class PickPhotos : ActivityResultContracts.OpenMultipleDocuments() {
 fun PhotoHiderApp() {
     val ctx = LocalContext.current
     var hasPin by remember { mutableStateOf(Vault.hasPin(ctx)) }
-    var unlocked by remember { mutableStateOf(Vault.unlocked) }
-
-    // Activity.onStop clears Vault.unlocked; re-check whenever the screen is recomposed.
-    if (unlocked && !Vault.unlocked) unlocked = false
+    // Vault.unlocked is Compose state, so the screen locks the moment the app is minimised.
+    val unlocked = Vault.unlocked
 
     MaterialTheme(colorScheme = Scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
@@ -100,13 +98,9 @@ fun PhotoHiderApp() {
                         Vault.setPin(ctx, it)
                         hasPin = true
                         Vault.unlocked = true
-                        unlocked = true
                     }
-                    !unlocked -> LockScreen {
-                        Vault.unlocked = true
-                        unlocked = true
-                    }
-                    else -> GalleryScreen(onLock = { Vault.unlocked = false; unlocked = false })
+                    !unlocked -> LockScreen { Vault.unlocked = true }
+                    else -> GalleryScreen(onLock = { Vault.unlocked = false })
                 }
             }
         }
@@ -224,9 +218,9 @@ private fun GalleryScreen(onLock: () -> Unit) {
                 refresh()
                 busy = false
                 val msg = buildString {
-                    append("${r.hidden} फोटो छुपा दीं")
-                    if (r.notRemoved > 0) append("\n${r.notRemoved} फोटो की असली कॉपी गैलरी में रह गई — उसे हाथ से डिलीट कर दो")
-                    if (r.failed > 0) append("\n${r.failed} फोटो नहीं छुप पाईं")
+                    append("${r.hidden} फाइल छुपा दीं")
+                    if (r.notRemoved > 0) append("\n${r.notRemoved} फाइल की असली कॉपी गैलरी में रह गई — उसे हाथ से डिलीट कर दो")
+                    if (r.failed > 0) append("\n${r.failed} फाइल नहीं छुप पाईं")
                 }
                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
             }
@@ -245,10 +239,10 @@ private fun GalleryScreen(onLock: () -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (selected.isEmpty()) "छुपी हुई फोटो" else "${selected.size} चुनी",
+                        if (selected.isEmpty()) "छुपी हुई फोटो / वीडियो" else "${selected.size} चुनी",
                         fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     )
-                    Text("${photos.size} फोटो  •  v${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
+                    Text("${photos.size} फाइल  •  v${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
                 }
                 TextButton(onClick = { changePin = true }) { Text("PIN बदलो") }
                 TextButton(onClick = onLock) { Text("लॉक") }
@@ -257,7 +251,7 @@ private fun GalleryScreen(onLock: () -> Unit) {
             if (photos.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        "अभी कोई फोटो छुपी नहीं है।\nनीचे \"फोटो छुपाओ\" दबाओ।",
+                        "अभी कुछ भी छुपा नहीं है।\nनीचे \"फोटो / वीडियो छुपाओ\" दबाओ।",
                         color = Muted, textAlign = TextAlign.Center,
                     )
                 }
@@ -294,6 +288,9 @@ private fun GalleryScreen(onLock: () -> Unit) {
                                     contentScale = ContentScale.Crop,
                                 )
                             }
+                            if (h.isVideo) {
+                                Text("▶", fontSize = 22.sp, color = Color.White, modifier = Modifier.align(Alignment.Center))
+                            }
                             if (isSel) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).padding(6.dp)
@@ -313,9 +310,9 @@ private fun GalleryScreen(onLock: () -> Unit) {
             ) {
                 if (selected.isEmpty()) {
                     Button(
-                        onClick = { Vault.picking = true; picker.launch(arrayOf("image/*")) },
+                        onClick = { Vault.picking = true; picker.launch(arrayOf("image/*", "video/*")) },
                         modifier = Modifier.weight(1f).height(52.dp),
-                    ) { Text("+ फोटो छुपाओ") }
+                    ) { Text("+ फोटो / वीडियो छुपाओ") }
                 } else {
                     Button(
                         onClick = {
@@ -324,7 +321,7 @@ private fun GalleryScreen(onLock: () -> Unit) {
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) { ids.count { Vault.restore(ctx, it) } }
                                 refresh(); busy = false
-                                Toast.makeText(ctx, "$ok फोटो गैलरी में वापस आ गईं (Pictures/PhotoHider)", Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, "$ok फाइल गैलरी में वापस आ गईं (PhotoHider फोल्डर)", Toast.LENGTH_LONG).show()
                             }
                         },
                         modifier = Modifier.weight(1f).height(52.dp),
@@ -353,7 +350,7 @@ private fun GalleryScreen(onLock: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("पक्का डिलीट करें?") },
-            text = { Text("${selected.size} फोटो हमेशा के लिए हट जाएँगी, वापस नहीं आएँगी।") },
+            text = { Text("${selected.size} फाइल हमेशा के लिए हट जाएँगी, वापस नहीं आएँगी।") },
             confirmButton = {
                 TextButton(onClick = {
                     selected.toList().forEach { Vault.delete(ctx, it) }
@@ -374,12 +371,35 @@ private fun Viewer(list: List<Hidden>, start: Int, onClose: () -> Unit) {
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (list.size - 1).coerceAtLeast(0))) { list.size }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-            val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, list[page].id) {
-                value = withContext(Dispatchers.IO) { Vault.full(ctx, list[page].id)?.asImageBitmap() }
-            }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    ?: CircularProgressIndicator()
+            val item = list[page]
+            if (item.isVideo) {
+                val file by produceState<java.io.File?>(null, item.id) {
+                    value = withContext(Dispatchers.IO) { Vault.prepareVideo(ctx, item.id) }
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val f = file
+                    if (f == null) CircularProgressIndicator()
+                    else androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { c ->
+                            android.widget.VideoView(c).apply {
+                                val mc = android.widget.MediaController(c)
+                                mc.setAnchorView(this)
+                                setMediaController(mc)
+                                setVideoPath(f.absolutePath)
+                                setOnPreparedListener { start() }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else {
+                val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, item.id) {
+                    value = withContext(Dispatchers.IO) { Vault.full(ctx, item.id)?.asImageBitmap() }
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                        ?: CircularProgressIndicator()
+                }
             }
         }
         Row(
