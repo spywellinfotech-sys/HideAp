@@ -1,0 +1,73 @@
+name: Photo Hider APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        run: |
+          NAME=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Build debug APK
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace > build.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            ERRS=$(grep -E '^e: |error:|What went wrong|Could not|Unresolved|FAILED' build.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle errors::${ERRS}"
+            TAIL=$(tail -30 build.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::warning title=Gradle log tail::${TAIL}"
+          fi
+          exit $CODE
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "PhotoHider-v${{ steps.ver.outputs.name }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: PhotoHider-v${{ steps.ver.outputs.name }}
+          path: PhotoHider-v${{ steps.ver.outputs.name }}.apk
+
+      - name: Check for an existing release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "photo-hider-v${{ steps.ver.outputs.name }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish release
+        if: steps.rel.outputs.exists == 'false' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: photo-hider-v${{ steps.ver.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Photo Hider v${{ steps.ver.outputs.name }}
+          files: PhotoHider-v${{ steps.ver.outputs.name }}.apk
+          generate_release_notes: true
