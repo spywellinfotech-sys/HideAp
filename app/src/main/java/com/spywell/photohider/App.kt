@@ -180,7 +180,7 @@ private fun LockScreen(onOpen: () -> Unit) {
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Header("Photo Hider", "अपना PIN डालो")
+        Header("5G", "अपना PIN डालो")
         Spacer(Modifier.height(24.dp))
         PinField(pin, "PIN") { pin = it; wrong = false }
         if (wrong) {
