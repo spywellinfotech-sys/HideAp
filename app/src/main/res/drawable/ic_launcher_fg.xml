@@ -4,17 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- lock shackle -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#4FA3FF"
-        android:strokeWidth="6"
-        android:pathData="M42,50 v-8 a12,12 0 0 1 24,0 v8" />
-    <!-- lock body -->
-    <path
-        android:fillColor="#4FA3FF"
-        android:pathData="M36,50 h36 a4,4 0 0 1 4,4 v22 a4,4 0 0 1 -4,4 h-36 a4,4 0 0 1 -4,-4 v-22 a4,4 0 0 1 4,-4 z" />
-    <path
-        android:fillColor="#0E1621"
-        android:pathData="M54,60 a4,4 0 1 1 0.01,0 z M52.5,63 h3 v8 h-3 z" />
+        android:pathData="M0,0 h1 v1 h-1 z" />
 </vector>
